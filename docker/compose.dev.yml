@@ -37,7 +37,7 @@ services:
     image: rustfs/rustfs
     container_name: delineate-rustfs
     ports:
-      - "9010:9000" # S3 API port
+      - "9010:9000" # S3 API port  
       - "9011:9001" # Console port
     environment:
       - RUSTFS_VOLUMES=/data/rustfs
@@ -62,9 +62,8 @@ services:
       test:
         [
           "CMD",
-          "sh",
-          "-c",
-          "curl -f http://localhost:9000/health && curl -f http://localhost:9001/rustfs/console/health",
+          "sh", "-c",
+          "curl -f http://localhost:9000/health && curl -f http://localhost:9001/rustfs/console/health"
         ]
       interval: 30s
       timeout: 10s
@@ -80,10 +79,10 @@ services:
     entrypoint: >
       /bin/sh -c "
       echo 'Waiting for RustFS to accept connections...';
-      until /usr/bin/mc alias set myrustfs http://delineate-rustfs:9000 $S3_BUCKET_NAME $S3_ACCESS_KEY_ID $S3_SECRET_ACCESS_KEY; do echo 'RustFS not ready... sleeping 2s'; sleep 2; done;
+      until /usr/bin/mc alias set myrustfs http://delineate-rustfs:9000 $S3_ACCESS_KEY_ID $S3_SECRET_ACCESS_KEY; do echo 'RustFS not ready... sleeping 2s'; sleep 2; done;
       echo 'RustFS is UP. Creating bucket...';
-      /usr/bin/mc mb myrustfs/downloads --ignore-existing;
-      /usr/bin/mc anonymous set public myrustfs/downloads;
+      /usr/bin/mc mb myrustfs/$S3_BUCKET_NAME --ignore-existing;
+      /usr/bin/mc anonymous set public myrustfs/$S3_BUCKET_NAME;
       echo 'Bucket created successfully';
       exit 0;
       "
