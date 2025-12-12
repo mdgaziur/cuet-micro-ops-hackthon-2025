@@ -164,13 +164,13 @@ jobs:
         run: |
           sshpass -p "$DEPLOY_SSH_PASS" ssh -o StrictHostKeyChecking=no $DEPLOY_SSH_USER@$DEPLOY_SSH_HOST << 'EOF'
             set -e
-            if [ -d "cuet-micro-ops-hackathon-2025" ]; then
-              cd cuet-micro-ops-hackathon-2025
+            if [ -d "cuet-micro-ops-hackthon-2025" ]; then
+              cd cuet-micro-ops-hackthon-2025
 
             echo "==> Stopping existing containers..."
             docker compose --env-file=.env -f docker/compose.prod.yml down || true
             cd ..
-            rm -rf cuet-micro-ops-hackathon-2025
+            rm -rf cuet-micro-ops-hackthon-2025
             git clone https://${{ secrets.MY_PAT_SECRET }}@github.com/mdgaziur/cuet-micro-ops-hackthon-2025
             cd cuet-micro-ops-hackthon-2025
             
