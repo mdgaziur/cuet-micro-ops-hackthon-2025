@@ -189,6 +189,8 @@ jobs:
             echo "CORS_ORIGINS=*" >> .env
             echo "NODE_ENV=production" >> .env
             echo "PORT=3000" >> .env
+            echo "OTEL_EXPORTER_OTLP_ENDPOINT=http://delineate-prod-jaeger:4318" >> .env
+            
             echo "==> Starting new containers..."
             docker compose --env-file=.env -f docker/compose.prod.yml up --build -d
             
