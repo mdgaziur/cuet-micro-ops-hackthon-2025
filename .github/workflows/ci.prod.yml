@@ -171,9 +171,9 @@ jobs:
               docker compose --env-file=.env -f docker/compose.prod.yml down || true
               cd ..
               else
-              rm -rf cuet-micro-ops-hackathon-2025
+              rm -rf cuet-micro-ops-hackthon-2025
             fi
-            
+
             git clone https://${{ secrets.MY_PAT_SECRET }}@github.com/mdgaziur/cuet-micro-ops-hackthon-2025
             cd cuet-micro-ops-hackthon-2025
             
