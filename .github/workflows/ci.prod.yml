@@ -128,7 +128,7 @@ jobs:
       - name: Run Trivy Vulnerability Scanner
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: "delineate-app: latest"
+          image-ref: "delineate-app:latest"
           format: "table"
           exit-code: "0"
           ignore-unfixed: true
