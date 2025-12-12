@@ -6,82 +6,8 @@ This document outlines a **Hybrid Polling + Presigned URL Pattern** for handling
 
 ## 1. Architecture Diagram
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                          Client Browser                              │
-│  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐          │
-│  │  React UI    │───▶│ Poll Manager │───▶│Download Link │          │
-│  │  Component   │    │   (5s poll)  │    │   Handler    │          │
-│  └──────────────┘    └──────────────┘    └──────────────┘          │
-└─────────────────────────────────────────────────────────────────────┘
-         │                     │                      │
-         │ POST /initiate      │ GET /status/:jobId   │ Direct S3
-         ▼                     ▼                      ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                      Reverse Proxy Layer                             │
-│              (Cloudflare / nginx / ALB)                              │
-│         Timeout:  30s (sufficient for short requests)                 │
-└─────────────────────────────────────────────────────────────────────┘
-         │                     │                      │
-         ▼                     ▼                      ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                     API Gateway / Express                            │
-│  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐          │
-│  │POST /initiate│    │ GET /status  │    │  GET /cancel │          │
-│  └──────────────┘    └──────────────┘    └──────────────┘          │
-└─────────────────────────────────────────────────────────────────────┘
-         │                     │
-         │ Create Job          │ Query Status
-         ▼                     ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                         Redis Cache                                  │
-│  Key: job:{jobId}                                                    │
-│  Value: {                                                            │
-│    status: "pending|processing|completed|failed",                    │
-│    fileId: 70000,                                                    │
-│    userId: "user123",                                                │
-│    progress: 45,                                                     │
-│    downloadUrl: "https://s3.../presigned.. .",                        │
-│    createdAt: 1702123456,                                            │
-│    ttl: 3600                                                         │
-│  }                                                                   │
-└─────────────────────────────────────────────────────────────────────┘
-         │                     ▲
-         │ Enqueue             │ Update Status
-         ▼                     │
-┌─────────────────────────────────────────────────────────────────────┐
-│                      BullMQ Job Queue                                │
-│  Queue:  "file-downloads"                                             │
-│  - Concurrency: 10 workers                                           │
-│  - Retry: 3 attempts with exponential backoff                        │
-│  - Priority: Based on file size / user tier                          │
-└─────────────────────────────────────────────────────────────────────┘
-         │
-         │ Process Job
-         ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                    Download Worker Pool                              │
-│  ┌──────────────┐    ┌──────────────┐    ┌──────────────┐          │
-│  │  Worker 1    │    │  Worker 2    │    │  Worker N    │          │
-│  └──────────────┘    └──────────────┘    └──────────────┘          │
-│                                                                       │
-│  Each Worker:                                                        │
-│  1. Fetch file metadata                                              │
-│  2. Process/transform file                                           │
-│  3. Upload to S3                                                     │
-│  4. Generate presigned URL (24hr expiry)                             │
-│  5. Update Redis with completed status                               │
-└─────────────────────────────────────────────────────────────────────┘
-         │
-         │ Upload File
-         ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                      S3 / RustFS Storage                             │
-│  Bucket: downloads/                                                  │
-│  - Lifecycle: Delete after 24 hours                                  │
-│  - Public read via presigned URLs                                    │
-└─────────────────────────────────────────────────────────────────────┘
-```
+![Long-Running Download Architecture](./diagram.png)
+
 
 ## 2. Technical Approach: Hybrid Polling Pattern
 
