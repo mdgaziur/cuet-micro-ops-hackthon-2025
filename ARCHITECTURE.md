@@ -8,7 +8,6 @@ This document outlines a **Hybrid Polling + Presigned URL Pattern** for handling
 
 ![Long-Running Download Architecture](./diagram.png)
 
-
 ## 2. Technical Approach: Hybrid Polling Pattern
 
 ### Why This Approach?

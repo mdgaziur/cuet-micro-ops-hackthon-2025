@@ -514,7 +514,7 @@ curl -X POST http://localhost:3000/v1/download/start \
 
 ## Available Scripts
 
-```bash
+````bash
 npm run dev          # Start dev server (5-15s delays, hot reload)
 npm run start        # Start production server (10-120s delays)
 npm run lint         # Run ESLint
@@ -541,8 +541,9 @@ A React-based frontend is available to monitor downloads and view traces/errors.
    cd frontend
    npm install
    npm run dev
-   ```
-   Access at http://localhost:5173
+````
+
+Access at http://localhost:5173
 
 3. **Run with Docker**:
    The frontend is included in the `docker-compose.dev.yml` stack.
@@ -562,11 +563,13 @@ A React-based frontend is available to monitor downloads and view traces/errors.
 
 1. **Self-Hosted Sentry Setup**:
    The `docker-compose.dev.yml` includes a self-hosted Sentry (v9.1.2) for development.
-   
+
    **First Run Only**: Initialize the Sentry database and create a user.
+
    ```bash
    docker-compose -f docker/compose.dev.yml run --rm sentry-web upgrade
    ```
+
    Follow the prompts to create a superuser.
 
    **Accessing Sentry**:
@@ -582,28 +585,31 @@ A React-based frontend is available to monitor downloads and view traces/errors.
    - The frontend is pre-configured to send traces to the local Jaeger instance (via Nginx proxy on port 4002).
    - Backend traces are also sent to Jaeger.
    - Use the Trace ID shown in the console or correlate via time in Jaeger UI.
+
 ```
 
 ## Project Structure
 
 ```
+
 .
 ├── src/
-│   └── index.ts          # Main application entry point
+│ └── index.ts # Main application entry point
 ├── scripts/
-│   ├── e2e-test.ts       # E2E test suite
-│   └── run-e2e.ts        # Test runner with server management
+│ ├── e2e-test.ts # E2E test suite
+│ └── run-e2e.ts # Test runner with server management
 ├── docker/
-│   ├── Dockerfile.dev    # Development Dockerfile
-│   ├── Dockerfile.prod   # Production Dockerfile
-│   ├── compose.dev.yml   # Development Docker Compose
-│   └── compose.prod.yml  # Production Docker Compose
+│ ├── Dockerfile.dev # Development Dockerfile
+│ ├── Dockerfile.prod # Production Dockerfile
+│ ├── compose.dev.yml # Development Docker Compose
+│ └── compose.prod.yml # Production Docker Compose
 ├── .github/
-│   └── workflows/
-│       └── ci.yml        # GitHub Actions CI pipeline
+│ └── workflows/
+│ └── ci.yml # GitHub Actions CI pipeline
 ├── package.json
 ├── tsconfig.json
 └── eslint.config.mjs
+
 ```
 
 ## Security Features
@@ -619,3 +625,4 @@ A React-based frontend is available to monitor downloads and view traces/errors.
 ## License
 
 MIT
+```

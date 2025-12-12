@@ -41,7 +41,7 @@ services:
 
   # --- Sentry 9.1.2 (Legacy) ---
   # Chosen for single-compose compatibility. Modern Sentry requires 20+ containers.
-  
+
   sentry-redis:
     image: redis:6.2-alpine
     restart: unless-stopped
