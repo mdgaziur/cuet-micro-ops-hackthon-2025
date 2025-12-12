@@ -63,7 +63,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node. js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -172,32 +172,32 @@ jobs:
       - name: Copy Docker image to server
         env:
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
-          DEPLOY_SSH_HOST: ${{ secrets. DEPLOY_SSH_HOST }}
-          DEPLOY_SSH_PASS: ${{ secrets. DEPLOY_SSH_PASS }}
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_PASS: ${{ secrets.DEPLOY_SSH_PASS }}
         run: |
           sshpass -p "$DEPLOY_SSH_PASS" scp -o StrictHostKeyChecking=no delineate-app.tar.gz $DEPLOY_SSH_USER@$DEPLOY_SSH_HOST:/tmp/
 
       - name: Copy compose file to server
         env:
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
-          DEPLOY_SSH_HOST: ${{ secrets. DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
           DEPLOY_SSH_PASS: ${{ secrets.DEPLOY_SSH_PASS }}
         run: |
           sshpass -p "$DEPLOY_SSH_PASS" scp -o StrictHostKeyChecking=no docker/compose.prod.yml $DEPLOY_SSH_USER@$DEPLOY_SSH_HOST:/tmp/
 
       - name: Deploy to production server via SSH
         env:
-          DEPLOY_SSH_USER: ${{ secrets. DEPLOY_SSH_USER }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
           DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
           DEPLOY_SSH_PASS: ${{ secrets.DEPLOY_SSH_PASS }}
         run: |
           sshpass -p "$DEPLOY_SSH_PASS" ssh -o StrictHostKeyChecking=no $DEPLOY_SSH_USER@$DEPLOY_SSH_HOST << 'EOF'
             set -e
             echo "==> Loading Docker image..."
-            docker load < /tmp/delineate-app. tar.gz
+            docker load < /tmp/delineate-app.tar.gz
             echo "==> Stopping existing containers..."
             cd /opt/delineate || mkdir -p /opt/delineate && cd /opt/delineate
-            cp /tmp/compose.prod.yml docker-compose. yml
+            cp /tmp/compose.prod.yml docker-compose.yml
             docker compose down || true
             echo "==> Starting new containers..."
             docker compose up -d
@@ -212,14 +212,14 @@ jobs:
             fi
             echo "==> Cleaning up..."
             rm -f /tmp/delineate-app.tar.gz
-            rm -f /tmp/compose. prod.yml
+            rm -f /tmp/compose.prod.yml
             docker image prune -f
             echo "==> Deployment completed successfully!"
           EOF
 
       - name: Verify deployment
         env:
-          DEPLOY_SSH_USER: ${{ secrets. DEPLOY_SSH_USER }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
           DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
           DEPLOY_SSH_PASS: ${{ secrets.DEPLOY_SSH_PASS }}
         run: |
