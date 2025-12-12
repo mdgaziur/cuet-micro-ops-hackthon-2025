@@ -2,6 +2,7 @@ name: delineate
 
 services:
   delineate-app:
+    restart: unless-stopped
     build:
       context: ..
       dockerfile: docker/Dockerfile.dev
@@ -9,15 +10,17 @@ services:
       - "3000:3000"
     volumes:
       - ../src:/app/src
-      - ../.env:/app/.env:ro
+      - ../.env:/app/.env
     env_file:
       - ../.env
     environment:
       - NODE_ENV=development
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://delineate-jaeger:4318
     depends_on:
-      - delineate-jaeger
-      - rustfs-dev
+      delineate-jaeger:
+        condition: service_started
+      delineate-rustfs:
+        condition: service_healthy
     networks:
       - devnet
 
@@ -30,9 +33,9 @@ services:
       - COLLECTOR_OTLP_ENABLED=true
     networks:
       - devnet
-  rustfs-dev:
+  delineate-rustfs:
     image: rustfs/rustfs
-    container_name: rustfs-dev
+    container_name: delineate-rustfs
     ports:
       - "9010:9000" # S3 API port  
       - "9011:9001" # Console port
@@ -44,8 +47,8 @@ services:
       - RUSTFS_EXTERNAL_ADDRESS=:9010 # External port mapping 9010 -> 9000
       - RUSTFS_CORS_ALLOWED_ORIGINS=*
       - RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS=*
-      - RUSTFS_ACCESS_KEY=devadmin
-      - RUSTFS_SECRET_KEY=devadmin
+      - RUSTFS_ACCESS_KEY=${S3_ACCESS_KEY_ID}
+      - RUSTFS_SECRET_KEY=${S3_SECRET_ACCESS_KEY}
       - RUSTFS_OBS_LOGGER_LEVEL=debug
       - RUSTFS_OBS_LOG_DIRECTORY=/logs
     volumes:
@@ -66,6 +69,25 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
+  delineate-createbuckets:
+    image: minio/mc
+    depends_on:
+      delineate-rustfs:
+        condition: service_healthy
+    env_file:
+      - ../.env
+    entrypoint: >
+      /bin/sh -c "
+      echo 'Waiting for RustFS to accept connections...';
+      until /usr/bin/mc alias set myrustfs http://delineate-rustfs:9000 $S3_BUCKET_NAME $S3_ACCESS_KEY_ID $S3_SECRET_ACCESS_KEY; do echo 'RustFS not ready... sleeping 2s'; sleep 2; done;
+      echo 'RustFS is UP. Creating bucket...';
+      /usr/bin/mc mb myrustfs/downloads --ignore-existing;
+      /usr/bin/mc anonymous set public myrustfs/downloads;
+      echo 'Bucket created successfully';
+      exit 0;
+      "
+    networks:
+      - devnet
 networks:
   devnet:
     driver: bridge
