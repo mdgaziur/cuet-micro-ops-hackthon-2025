@@ -91,7 +91,7 @@ services:
       - "4000:4000"
       - "4001:4001"
       - "4002:4002"
-      
+
     volumes:
       - ../nginx/nginx.dev.conf:/etc/nginx/nginx.conf:ro
     security_opt:
