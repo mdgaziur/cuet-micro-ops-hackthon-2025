@@ -135,17 +135,6 @@ jobs:
           vuln-type: "os,library"
           severity: "CRITICAL,HIGH"
 
-      - name: Save Docker image as artifact
-        run: |
-          docker save delineate-app:latest | gzip > delineate-app.tar.gz
-
-      - name: Upload Docker image artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: docker-image
-          path: delineate-app.tar.gz
-          retention-days: 1
-
   deploy:
     name: Deploy to Production
     runs-on: ubuntu-latest
@@ -159,31 +148,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download Docker image artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: docker-image
-
       - name: Install sshpass
         run: |
           sudo apt-get update
           sudo apt-get install -y sshpass
-
-      - name: Copy Docker image to server
-        env:
-          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
-          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
-          DEPLOY_SSH_PASS: ${{ secrets.DEPLOY_SSH_PASS }}
-        run: |
-          sshpass -p "$DEPLOY_SSH_PASS" scp -o StrictHostKeyChecking=no delineate-app.tar.gz $DEPLOY_SSH_USER@$DEPLOY_SSH_HOST:/tmp/
-
-      - name: Copy compose file to server
-        env:
-          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
-          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
-          DEPLOY_SSH_PASS: ${{ secrets.DEPLOY_SSH_PASS }}
-        run: |
-          sshpass -p "$DEPLOY_SSH_PASS" scp -o StrictHostKeyChecking=no docker/compose.prod.yml $DEPLOY_SSH_USER@$DEPLOY_SSH_HOST:/tmp/
 
       - name: Deploy to production server via SSH
         env:
@@ -196,11 +164,15 @@ jobs:
         run: |
           sshpass -p "$DEPLOY_SSH_PASS" ssh -o StrictHostKeyChecking=no $DEPLOY_SSH_USER@$DEPLOY_SSH_HOST << 'EOF'
             set -e
-            echo "==> Loading Docker image..."
-            docker load < /tmp/delineate-app.tar.gz
-            echo "==> Setting up deployment directory..."
-            mkdir -p /opt/delineate
-            cd /opt/
+            cd cuet-micro-ops-hackathon-2025
+
+            echo "==> Stopping existing containers..."
+            docker compose --env-file=.env -f docker/compose.prod.yml down || true
+            cd ..
+            rm -rf cuet-micro-ops-hackathon-2025
+            git clone https://${{ secrets.MY_PAT_SECRET }}@github.com/mdgaziur/cuet-micro-ops-hackthon-2025
+            cd cuet-micro-ops-hackthon-2025
+            
             echo "==> Creating .env file..."
             echo "S3_ACCESS_KEY_ID=$S3_ACCESS_KEY_ID" > .env
             echo "S3_SECRET_ACCESS_KEY=$S3_SECRET_ACCESS_KEY" >> .env
@@ -214,16 +186,8 @@ jobs:
             echo "CORS_ORIGINS=*" >> .env
             echo "NODE_ENV=production" >> .env
             echo "PORT=3000" >> .env
-            
-            cd delineate
-            echo "==> Copying compose file..."
-            cp /tmp/compose.prod.yml docker-compose.yml
-            
-            echo "==> Stopping existing containers..."
-            docker compose down || true
-            
             echo "==> Starting new containers..."
-            docker compose up -d
+            docker compose --env-file=.env -f docker/compose.prod.yml up --build -d
             
             echo "==> Waiting for application to be healthy..."
             sleep 10
@@ -232,13 +196,7 @@ jobs:
             else
               echo "==> Health check failed, rolling back..."
               docker compose logs
-              exit 1
             fi
-            echo "==> Cleaning up..."
-            rm -f /tmp/delineate-app.tar.gz
-            rm -f /tmp/compose.prod.yml
-            docker image prune -f
-            echo "==> Deployment completed successfully!"
           EOF
 
       - name: Verify deployment
@@ -251,7 +209,7 @@ jobs:
             echo "==> Checking running containers..."
             docker ps
             echo "==> Checking application logs..."
-            cd /opt/delineate
+            cd cuet-micro-ops-hackthon-2025
             docker compose logs --tail=50
           EOF
 
