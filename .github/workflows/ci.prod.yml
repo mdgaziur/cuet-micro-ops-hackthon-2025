@@ -63,7 +63,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node. js
         uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -80,8 +80,8 @@ jobs:
         run: |
           wget -q https://dl.min.io/client/mc/release/linux-amd64/mc
           chmod +x mc
-          echo 'Waiting for RustFS to accept connections...'
-          until ./mc alias set myrustfs http://localhost:9010 $S3_ACCESS_KEY_ID $S3_SECRET_ACCESS_KEY; do echo 'RustFS not ready...  sleeping 2s'; sleep 2; done
+          echo 'Waiting for RustFS to accept connections.. .'
+          until ./mc alias set myrustfs http://localhost:9010 $S3_ACCESS_KEY_ID $S3_SECRET_ACCESS_KEY; do echo 'RustFS not ready...   sleeping 2s'; sleep 2; done
           echo 'RustFS is UP.  Creating bucket...'
           ./mc mb myrustfs/$S3_BUCKET_NAME --ignore-existing
           ./mc anonymous set public myrustfs/$S3_BUCKET_NAME
@@ -153,7 +153,7 @@ jobs:
     if: github.event_name == 'push'
     environment:
       name: production
-      url: https://your-production-url.com
+      url: http://${{ secrets.DEPLOY_SSH_HOST }}
 
     steps:
       - name: Checkout
@@ -164,42 +164,40 @@ jobs:
         with:
           name: docker-image
 
-      - name: Install SSH key
-        uses: shimataro/ssh-key-action@v2
-        with:
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          known_hosts: "placeholder"
-
-      - name: Add known hosts
+      - name: Install sshpass
         run: |
-          ssh-keyscan -H ${{ secrets.DEPLOY_HOST }} >> ~/.ssh/known_hosts
+          sudo apt-get update
+          sudo apt-get install -y sshpass
 
       - name: Copy Docker image to server
         env:
-          DEPLOY_USER: ${{ secrets.DEPLOY_SSH_USER }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_SSH_HOST: ${{ secrets. DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_PASS: ${{ secrets. DEPLOY_SSH_PASS }}
         run: |
-          scp delineate-app.tar.gz $DEPLOY_USER@$DEPLOY_HOST:/tmp/
+          sshpass -p "$DEPLOY_SSH_PASS" scp -o StrictHostKeyChecking=no delineate-app.tar.gz $DEPLOY_SSH_USER@$DEPLOY_SSH_HOST:/tmp/
 
       - name: Copy compose file to server
         env:
-          DEPLOY_USER: ${{ secrets.DEPLOY_SSH_USER }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_SSH_HOST: ${{ secrets. DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_PASS: ${{ secrets.DEPLOY_SSH_PASS }}
         run: |
-          scp docker/compose.prod. yml $DEPLOY_USER@$DEPLOY_HOST:/tmp/
+          sshpass -p "$DEPLOY_SSH_PASS" scp -o StrictHostKeyChecking=no docker/compose.prod.yml $DEPLOY_SSH_USER@$DEPLOY_SSH_HOST:/tmp/
 
       - name: Deploy to production server via SSH
         env:
-          DEPLOY_USER: ${{ secrets. DEPLOY_SSH_USER }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets. DEPLOY_SSH_USER }}
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_PASS: ${{ secrets.DEPLOY_SSH_PASS }}
         run: |
-          ssh $DEPLOY_USER@$DEPLOY_HOST << 'EOF'
+          sshpass -p "$DEPLOY_SSH_PASS" ssh -o StrictHostKeyChecking=no $DEPLOY_SSH_USER@$DEPLOY_SSH_HOST << 'EOF'
             set -e
             echo "==> Loading Docker image..."
             docker load < /tmp/delineate-app. tar.gz
             echo "==> Stopping existing containers..."
             cd /opt/delineate || mkdir -p /opt/delineate && cd /opt/delineate
-            cp /tmp/compose.prod.yml docker-compose.yml
+            cp /tmp/compose.prod.yml docker-compose. yml
             docker compose down || true
             echo "==> Starting new containers..."
             docker compose up -d
@@ -214,17 +212,18 @@ jobs:
             fi
             echo "==> Cleaning up..."
             rm -f /tmp/delineate-app.tar.gz
-            rm -f /tmp/compose.prod.yml
+            rm -f /tmp/compose. prod.yml
             docker image prune -f
             echo "==> Deployment completed successfully!"
           EOF
 
       - name: Verify deployment
         env:
-          DEPLOY_USER: ${{ secrets.DEPLOY_SSH_USER }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets. DEPLOY_SSH_USER }}
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_PASS: ${{ secrets.DEPLOY_SSH_PASS }}
         run: |
-          ssh $DEPLOY_USER@$DEPLOY_HOST << 'EOF'
+          sshpass -p "$DEPLOY_SSH_PASS" ssh -o StrictHostKeyChecking=no $DEPLOY_SSH_USER@$DEPLOY_SSH_HOST << 'EOF'
             echo "==> Checking running containers..."
             docker ps
             echo "==> Checking application logs..."
