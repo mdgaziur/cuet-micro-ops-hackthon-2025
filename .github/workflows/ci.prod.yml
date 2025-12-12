@@ -1,17 +1,17 @@
-name: CI (prod)
+name: CI/CD (prod)
 
 on:
-  push:
-    branches: "prod"
-  pull_request:
-    branches: "prod"
+  push: 
+    branches: ["prod"]
+  pull_request: 
+    branches: ["prod"]
 
 jobs:
   lint:
     name: Lint & Format
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name:  Checkout
         uses: actions/checkout@v4
 
       - name: Setup Node.js
@@ -21,7 +21,7 @@ jobs:
           cache: "npm"
 
       - name: Install dependencies
-        run: npm ci
+        run:  npm ci
 
       - name: Run Lint
         run: npm run lint
@@ -34,27 +34,36 @@ jobs:
     runs-on: ubuntu-latest
     needs: lint
 
-    services:
+    services: 
       rustfs:
-        image: rustfs/rustfs:latest
+        image: rustfs/rustfs
         ports:
-          # Map host 9010 to container 9000 (Matching your compose config)
           - 9010:9000
+          - 9011:9001
         env:
-          # Exact variables from your compose.prod.yml
+          RUSTFS_VOLUMES:  /data/rustfs
           RUSTFS_ADDRESS: 0.0.0.0:9000
-          RUSTFS_EXTERNAL_ADDRESS: :9010
-          RUSTFS_ACCESS_KEY: devadmin
-          RUSTFS_SECRET_KEY: devadmin
-          RUSTFS_CONSOLE_ENABLE: "true"
           RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
-          # Note: We don't mount volumes in CI as it's ephemeral
+          RUSTFS_CONSOLE_ENABLE: "true"
+          RUSTFS_EXTERNAL_ADDRESS: : 9010
+          RUSTFS_CORS_ALLOWED_ORIGINS: "*"
+          RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS: "*"
+          RUSTFS_ACCESS_KEY: testadmin
+          RUSTFS_SECRET_KEY: testadmin
+          RUSTFS_OBS_LOGGER_LEVEL: info
+          RUSTFS_OBS_LOG_DIRECTORY: /logs
+        options: >-
+          --health-cmd "sh -c 'curl -f http://localhost:9000/health && curl -f http://localhost:9001/rustfs/console/health'"
+          --health-interval 30s
+          --health-timeout 10s
+          --health-retries 3
+          --health-start-period 40s
 
     steps:
-      - name: Checkout
+      - name:  Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name:  Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -63,41 +72,34 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Step to Initialize the Bucket (since createbuckets service is missing in compose)
       - name: Initialize RustFS Bucket
+        env:
+          S3_ACCESS_KEY_ID: testadmin
+          S3_SECRET_ACCESS_KEY: testadmin
+          S3_BUCKET_NAME: downloads
         run: |
-          # 1. Install MinIO Client (mc)
           wget -q https://dl.min.io/client/mc/release/linux-amd64/mc
           chmod +x mc
-
-          # 2. Wait for RustFS to be ready on port 9010
-          echo "Waiting for RustFS on port 9010..."
-          timeout 30s bash -c 'until echo > /dev/tcp/localhost/9010; do sleep 1; done'
-
-          # 3. Configure Alias using 'devadmin' credentials
-          ./mc alias set local http://localhost:9010 devadmin devadmin
-
-          # 4. Create 'downloads' bucket
-          ./mc mb local/downloads --ignore-existing
+          echo 'Waiting for RustFS to accept connections...'
+          until ./mc alias set myrustfs http://localhost:9010 $S3_ACCESS_KEY_ID $S3_SECRET_ACCESS_KEY; do echo 'RustFS not ready...  sleeping 2s'; sleep 2; done
+          echo 'RustFS is UP.  Creating bucket...'
+          ./mc mb myrustfs/$S3_BUCKET_NAME --ignore-existing
+          ./mc anonymous set public myrustfs/$S3_BUCKET_NAME
+          echo 'Bucket created successfully'
 
       - name: Run E2E Tests
-        run: npm run test:e2e
+        run:  npm run test:e2e
         env:
-          # Application Environment Variables
           NODE_ENV: production
           PORT: 3000
-
-          # Storage Config (Pointing to localhost:9010)
           S3_ENDPOINT: http://localhost:9010
-          S3_ACCESS_KEY_ID: devadmin
-          S3_SECRET_ACCESS_KEY: devadmin
-          S3_BUCKET_NAME: downloads
+          S3_ACCESS_KEY_ID: testadmin
+          S3_SECRET_ACCESS_KEY: testadmin
+          S3_BUCKET_NAME:  downloads
           S3_FORCE_PATH_STYLE: "true"
           S3_REGION: us-east-1
-
-          # Rate Limiting & Timeouts
           REQUEST_TIMEOUT_MS: "30000"
-          RATE_LIMIT_WINDOW_MS: "60000"
+          RATE_LIMIT_WINDOW_MS:  "60000"
           RATE_LIMIT_MAX_REQUESTS: "100"
           CORS_ORIGINS: "*"
 
@@ -106,39 +108,135 @@ jobs:
     runs-on: ubuntu-latest
     needs: test
     steps:
-      - name: Checkout
+      - name:  Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx
+      - name:  Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
       - name: Build Docker image
         uses: docker/build-push-action@v6
         with:
-          context: .
+          context:  .
           file: docker/Dockerfile.prod
           push: false
           load: true
           tags: delineate-app:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
       - name: Run Trivy Vulnerability Scanner
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: "delineate-app:latest"
+          image-ref: "delineate-app: latest"
           format: "table"
-          exit-code: "0" # Don't fail build, just report
-          ignore-unfixed: true
-          vuln-type: "os,library"
+          exit-code: "0"
+          ignore-unfixed:  true
+          vuln-type:  "os,library"
           severity: "CRITICAL,HIGH"
+
+      - name: Save Docker image as artifact
+        run: |
+          docker save delineate-app:latest | gzip > delineate-app. tar.gz
+
+      - name: Upload Docker image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-image
+          path: delineate-app.tar.gz
+          retention-days: 1
+
   deploy:
     name: Deploy to Production
-    runs-on: ubuntu-latest
+    runs-on:  ubuntu-latest
     needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/prod'
+    environment: 
+      name: production
+      url: https://your-production-url.com
+    
     steps:
-      - name: Checkout
+      - name:  Checkout
         uses: actions/checkout@v4
 
-      - name: Deploy Trigger
+      - name: Download Docker image artifact
+        uses: actions/download-artifact@v4
+        with: 
+          name: docker-image
+
+      - name: Install SSH key
+        uses: shimataro/ssh-key-action@v2
+        with:
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          known_hosts: 'placeholder'
+
+      - name: Add known hosts
         run: |
-          echo "Deploying to cloud provider (Render/Railway)..."
+          ssh-keyscan -H ${{ secrets.DEPLOY_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Copy Docker image to server
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          scp delineate-app.tar.gz $DEPLOY_USER@$DEPLOY_HOST:/tmp/
+
+      - name: Copy compose file to server
+        env: 
+          DEPLOY_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_HOST:  ${{ secrets.DEPLOY_HOST }}
+        run: |
+          scp docker/compose.prod. yml $DEPLOY_USER@$DEPLOY_HOST:/tmp/
+
+      - name: Deploy to production server via SSH
+        env:
+          DEPLOY_USER: ${{ secrets. DEPLOY_SSH_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          ssh $DEPLOY_USER@$DEPLOY_HOST << 'EOF'
+            set -e
+            echo "==> Loading Docker image..."
+            docker load < /tmp/delineate-app. tar.gz
+            echo "==> Stopping existing containers..."
+            cd /opt/delineate || mkdir -p /opt/delineate && cd /opt/delineate
+            cp /tmp/compose.prod.yml docker-compose.yml
+            docker compose down || true
+            echo "==> Starting new containers..."
+            docker compose up -d
+            echo "==> Waiting for application to be healthy..."
+            sleep 10
+            if curl -f http://localhost:3000/health; then
+              echo "==> Deployment successful!"
+            else
+              echo "==> Health check failed, rolling back..."
+              docker compose logs
+              exit 1
+            fi
+            echo "==> Cleaning up..."
+            rm -f /tmp/delineate-app.tar.gz
+            rm -f /tmp/compose.prod.yml
+            docker image prune -f
+            echo "==> Deployment completed successfully!"
+          EOF
+
+      - name: Verify deployment
+        env:
+          DEPLOY_USER:  ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          ssh $DEPLOY_USER@$DEPLOY_HOST << 'EOF'
+            echo "==> Checking running containers..."
+            docker ps
+            echo "==> Checking application logs..."
+            cd /opt/delineate
+            docker compose logs --tail=50
+          EOF
+
+      - name:  Notify deployment status
+        if: always()
+        run: |
+          if [ "${{ job.status }}" == "success" ]; then
+            echo "✅ Production deployment successful!"
+          else
+            echo "❌ Production deployment failed!"
+          fi
