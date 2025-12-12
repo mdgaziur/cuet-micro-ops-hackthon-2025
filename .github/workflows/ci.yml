@@ -1,4 +1,4 @@
-name: CI
+name: CI (main)
 
 on:
   push:
@@ -34,7 +34,6 @@ jobs:
     runs-on: ubuntu-latest
     needs: lint
 
-    # Service Container: Mimics your 'rustfs-dev' service
     services:
       rustfs:
         image: rustfs/rustfs:latest
@@ -67,18 +66,10 @@ jobs:
       # Step to Initialize the Bucket (since createbuckets service is missing in compose)
       - name: Initialize RustFS Bucket
         run: |
-          # 1. Install MinIO Client (mc)
           wget -q https://dl.min.io/client/mc/release/linux-amd64/mc
           chmod +x mc
-
-          # 2. Wait for RustFS to be ready on port 9010
-          echo "Waiting for RustFS on port 9010..."
           timeout 30s bash -c 'until echo > /dev/tcp/localhost/9010; do sleep 1; done'
-
-          # 3. Configure Alias using 'devadmin' credentials
           ./mc alias set local http://localhost:9010 devadmin devadmin
-
-          # 4. Create 'downloads' bucket
           ./mc mb local/downloads --ignore-existing
 
       - name: Run E2E Tests
@@ -132,15 +123,3 @@ jobs:
           ignore-unfixed: true
           vuln-type: "os,library"
           severity: "CRITICAL,HIGH"
-  deploy:
-    name: Deploy to Production
-    if: github.ref == 'refs/heads/main' # Only run on main branch
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Deploy Trigger
-        run: |
-          echo "Deploying to cloud provider (Render/Railway)..."
