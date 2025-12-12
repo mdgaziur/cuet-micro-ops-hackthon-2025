@@ -167,12 +167,13 @@ jobs:
             if [ -d "cuet-micro-ops-hackthon-2025" ]; then
               cd cuet-micro-ops-hackthon-2025
 
-            echo "==> Stopping existing containers..."
-            docker compose --env-file=.env -f docker/compose.prod.yml down || true
-            cd ..
-            rm -rf cuet-micro-ops-hackthon-2025
-            git clone https://${{ secrets.MY_PAT_SECRET }}@github.com/mdgaziur/cuet-micro-ops-hackthon-2025
-            cd cuet-micro-ops-hackthon-2025
+              echo "==> Stopping existing containers..."
+              docker compose --env-file=.env -f docker/compose.prod.yml down || true
+              cd ..
+              rm -rf cuet-micro-ops-hackthon-2025
+              git clone https://${{ secrets.MY_PAT_SECRET }}@github.com/mdgaziur/cuet-micro-ops-hackthon-2025
+              cd cuet-micro-ops-hackthon-2025
+            fi
             
             echo "==> Creating .env file..."
             echo "S3_ACCESS_KEY_ID=$S3_ACCESS_KEY_ID" > .env
@@ -197,6 +198,7 @@ jobs:
             else
               echo "==> Health check failed, rolling back..."
               docker compose logs
+              exit 1
             fi
           EOF
 
