@@ -167,13 +167,10 @@ jobs:
             if [ -d "cuet-micro-ops-hackathon-2025" ]; then
               cd cuet-micro-ops-hackathon-2025
 
-              echo "==> Stopping existing containers..."
-              docker compose --env-file=.env -f docker/compose.prod.yml down || true
-              cd ..
-              else
-              rm -rf cuet-micro-ops-hackathon-2025
-            fi
-            
+            echo "==> Stopping existing containers..."
+            docker compose --env-file=.env -f docker/compose.prod.yml down || true
+            cd ..
+            rm -rf cuet-micro-ops-hackathon-2025
             git clone https://${{ secrets.MY_PAT_SECRET }}@github.com/mdgaziur/cuet-micro-ops-hackthon-2025
             cd cuet-micro-ops-hackthon-2025
             
