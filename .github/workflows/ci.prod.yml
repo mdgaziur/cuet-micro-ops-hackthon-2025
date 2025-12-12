@@ -214,7 +214,7 @@ jobs:
             docker ps
             echo "==> Checking application logs..."
             cd cuet-micro-ops-hackthon-2025
-            docker compose logs --tail=50
+            docker compose --env-file=.env -f docker/compose.prod.yml logs --tail=50
           EOF
 
       - name: Notify deployment status
