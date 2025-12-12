@@ -524,6 +524,64 @@ npm run format:check # Check code formatting
 npm run test:e2e     # Run E2E tests
 npm run docker:dev   # Start with Docker (development)
 npm run docker:prod  # Start with Docker (production)
+
+## Observability Dashboard (Challenge 4)
+
+A React-based frontend is available to monitor downloads and view traces/errors.
+
+### Setup
+
+1. **Frontend Configuration**:
+   - Navigate to `frontend/` directory.
+   - Copy `.env.example` to `.env`.
+   - Set `VITE_SENTRY_DSN` with your Sentry DSN.
+
+2. **Run Locally**:
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+   Access at http://localhost:5173
+
+3. **Run with Docker**:
+   The frontend is included in the `docker-compose.dev.yml` stack.
+   ```bash
+   npm run docker:dev
+   ```
+   Access at http://localhost:5173
+
+### Features
+
+- **Health Status**: Real-time check of API and Storage health.
+- **Download Initiator**: Start downloads and track status.
+- **Sentry Integration**: Trigger test errors to see them in your Sentry dashboard.
+- **OpenTelemetry Traces**: All requests are traced. View traces in Jaeger UI at http://localhost:4003.
+
+### Sentry & OpenTelemetry Setup
+
+1. **Self-Hosted Sentry Setup**:
+   The `docker-compose.dev.yml` includes a self-hosted Sentry (v9.1.2) for development.
+   
+   **First Run Only**: Initialize the Sentry database and create a user.
+   ```bash
+   docker-compose -f docker/compose.dev.yml run --rm sentry-web upgrade
+   ```
+   Follow the prompts to create a superuser.
+
+   **Accessing Sentry**:
+   - URL: http://localhost:9191
+   - Login with the user you created.
+   - Create a new Project (React).
+   - Get the DSN (e.g., `http://key@localhost:9191/1`).
+   - Add this DSN to your `frontend/.env` file.
+
+   **Note**: This is a simplified Sentry stack (Postgres+Redis only) suitable for hackathons. Modern production Sentry requires a much larger infrastructure.
+
+2. **OpenTelemetry**:
+   - The frontend is pre-configured to send traces to the local Jaeger instance (via Nginx proxy on port 4002).
+   - Backend traces are also sent to Jaeger.
+   - Use the Trace ID shown in the console or correlate via time in Jaeger UI.
 ```
 
 ## Project Structure
