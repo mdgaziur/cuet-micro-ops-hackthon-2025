@@ -41,7 +41,7 @@ jobs:
           # Map host 9010 to container 9000 (Matching your compose config)
           - 9010:9000
         env:
-          # Exact variables from your docker-compose.dev.yml
+          # Exact variables from your compose.prod.yml
           RUSTFS_ADDRESS: 0.0.0.0:9000
           RUSTFS_EXTERNAL_ADDRESS: :9010
           RUSTFS_ACCESS_KEY: devadmin
@@ -116,7 +116,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: docker/Dockerfile.dev
+          file: docker/Dockerfile.prod
           push: false
           load: true
           tags: delineate-app:latest
@@ -133,7 +133,6 @@ jobs:
           severity: "CRITICAL,HIGH"
   deploy:
     name: Deploy to Production
-    if: github.ref == 'refs/heads/prod' # Only run on prod branch
     runs-on: ubuntu-latest
     needs: build
     steps:

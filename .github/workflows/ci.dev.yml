@@ -1,20 +1,20 @@
-name: CI (main)
+name: CI (dev)
 
 on:
   push:
-    branches: ["main", "master"]
+    branches:  ["main", "master"]
   pull_request:
-    branches: ["main", "master"]
+    branches:  ["main", "master"]
 
 jobs:
   lint:
     name: Lint & Format
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name:  Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name:  Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -27,34 +27,46 @@ jobs:
         run: npm run lint
 
       - name: Check Formatting
-        run: npm run format:check
+        run: npm run format: check
 
   test:
     name: E2E Tests
     runs-on: ubuntu-latest
     needs: lint
 
-    services:
+    services: 
       rustfs:
-        image: rustfs/rustfs:latest
+        image: rustfs/rustfs
         ports:
-          # Map host 9010 to container 9000 (Matching your compose config)
+          # Map host 9010 to container 9000 (Matching compose config)
           - 9010:9000
-        env:
-          # Exact variables from your docker-compose.dev.yml
+          # Map console port (matching compose config)
+          - 9011:9001
+        env: 
+          # Exact variables from compose. dev.yml
+          RUSTFS_VOLUMES: /data/rustfs
           RUSTFS_ADDRESS: 0.0.0.0:9000
+          RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+          RUSTFS_CONSOLE_ENABLE: "true"
           RUSTFS_EXTERNAL_ADDRESS: :9010
+          RUSTFS_CORS_ALLOWED_ORIGINS: "*"
+          RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS: "*"
           RUSTFS_ACCESS_KEY: devadmin
           RUSTFS_SECRET_KEY: devadmin
-          RUSTFS_CONSOLE_ENABLE: "true"
-          RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
-          # Note: We don't mount volumes in CI as it's ephemeral
+          RUSTFS_OBS_LOGGER_LEVEL: debug
+          RUSTFS_OBS_LOG_DIRECTORY: /logs
+        options: >-
+          --health-cmd "sh -c 'curl -f http://localhost:9000/health && curl -f http://localhost:9001/rustfs/console/health'"
+          --health-interval 30s
+          --health-timeout 10s
+          --health-retries 3
+          --health-start-period 40s
 
-    steps:
+    steps: 
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node. js
         uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -63,26 +75,29 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Step to Initialize the Bucket (since createbuckets service is missing in compose)
+      # Step to Initialize the Bucket (matching compose.dev.yml createbuckets service)
       - name: Initialize RustFS Bucket
         run: |
           wget -q https://dl.min.io/client/mc/release/linux-amd64/mc
           chmod +x mc
-          timeout 30s bash -c 'until echo > /dev/tcp/localhost/9010; do sleep 1; done'
-          ./mc alias set local http://localhost:9010 devadmin devadmin
-          ./mc mb local/downloads --ignore-existing
+          echo 'Waiting for RustFS to be healthy...'
+          sleep 5
+          ./mc alias set myrustfs http://localhost:9010 devadmin devadmin
+          ./mc mb myrustfs/downloads --ignore-existing
+          ./mc anonymous set public myrustfs/downloads
+          echo 'Bucket created successfully'
 
       - name: Run E2E Tests
-        run: npm run test:e2e
-        env:
+        run: npm run test: e2e
+        env: 
           # Application Environment Variables
           NODE_ENV: development
-          PORT: 3000
+          PORT:  3000
 
           # Storage Config (Pointing to localhost:9010)
           S3_ENDPOINT: http://localhost:9010
           S3_ACCESS_KEY_ID: devadmin
-          S3_SECRET_ACCESS_KEY: devadmin
+          S3_SECRET_ACCESS_KEY:  devadmin
           S3_BUCKET_NAME: downloads
           S3_FORCE_PATH_STYLE: "true"
           S3_REGION: us-east-1
@@ -90,7 +105,7 @@ jobs:
           # Rate Limiting & Timeouts
           REQUEST_TIMEOUT_MS: "30000"
           RATE_LIMIT_WINDOW_MS: "60000"
-          RATE_LIMIT_MAX_REQUESTS: "100"
+          RATE_LIMIT_MAX_REQUESTS:  "100"
           CORS_ORIGINS: "*"
 
   build:
@@ -98,15 +113,15 @@ jobs:
     runs-on: ubuntu-latest
     needs: test
     steps:
-      - name: Checkout
+      - name:  Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx
+      - name:  Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
       - name: Build Docker image
         uses: docker/build-push-action@v6
-        with:
+        with: 
           context: .
           file: docker/Dockerfile.dev
           push: false
@@ -114,12 +129,13 @@ jobs:
           tags: delineate-app:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          
       - name: Run Trivy Vulnerability Scanner
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: "delineate-app:latest"
+          image-ref: "delineate-app: latest"
           format: "table"
-          exit-code: "0" # Don't fail build, just report
+          exit-code: "0"
           ignore-unfixed: true
           vuln-type: "os,library"
           severity: "CRITICAL,HIGH"
