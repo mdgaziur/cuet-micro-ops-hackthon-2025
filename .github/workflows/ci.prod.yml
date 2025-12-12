@@ -80,7 +80,7 @@ jobs:
         run: |
           wget -q https://dl.min.io/client/mc/release/linux-amd64/mc
           chmod +x mc
-          echo 'Waiting for RustFS to accept connections.. .'
+          echo 'Waiting for RustFS to accept connections...'
           until ./mc alias set myrustfs http://localhost:9010 $S3_ACCESS_KEY_ID $S3_SECRET_ACCESS_KEY; do echo 'RustFS not ready...   sleeping 2s'; sleep 2; done
           echo 'RustFS is UP.  Creating bucket...'
           ./mc mb myrustfs/$S3_BUCKET_NAME --ignore-existing
@@ -190,17 +190,42 @@ jobs:
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
           DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
           DEPLOY_SSH_PASS: ${{ secrets.DEPLOY_SSH_PASS }}
-        run: |
+          S3_ACCESS_KEY_ID:  ${{ secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY:  ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          S3_BUCKET_NAME:  ${{ secrets.S3_BUCKET_NAME }}
+        run:  |
           sshpass -p "$DEPLOY_SSH_PASS" ssh -o StrictHostKeyChecking=no $DEPLOY_SSH_USER@$DEPLOY_SSH_HOST << 'EOF'
             set -e
             echo "==> Loading Docker image..."
             docker load < /tmp/delineate-app.tar.gz
-            echo "==> Stopping existing containers..."
-            cd /opt/delineate || mkdir -p /opt/delineate && cd /opt/delineate
+            echo "==> Setting up deployment directory..."
+            mkdir -p /opt/delineate
+            cd /opt/delineate
+            echo "==> Creating .env file..."
+            cat > .env << 'ENVEOF'
+S3_ACCESS_KEY_ID=${{ secrets.S3_ACCESS_KEY_ID }}
+S3_SECRET_ACCESS_KEY=${{ secrets.S3_SECRET_ACCESS_KEY }}
+S3_BUCKET_NAME=${{ secrets.S3_BUCKET_NAME }}
+S3_ENDPOINT=http://delineate-prod-rustfs:9000
+S3_FORCE_PATH_STYLE=true
+S3_REGION=us-east-1
+REQUEST_TIMEOUT_MS=30000
+RATE_LIMIT_WINDOW_MS=60000
+RATE_LIMIT_MAX_REQUESTS=100
+CORS_ORIGINS=*
+NODE_ENV=production
+PORT=3000
+ENVEOF
+            
+            echo "==> Copying compose file..."
             cp /tmp/compose.prod.yml docker-compose.yml
+            
+            echo "==> Stopping existing containers..."
             docker compose down || true
+            
             echo "==> Starting new containers..."
             docker compose up -d
+            
             echo "==> Waiting for application to be healthy..."
             sleep 10
             if curl -f http://localhost:3000/health; then
