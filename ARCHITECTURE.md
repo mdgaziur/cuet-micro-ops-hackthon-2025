@@ -83,22 +83,24 @@ This document outlines a **Hybrid Polling + Presigned URL Pattern** for handling
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-## 2. Technical Approach:  Hybrid Polling Pattern
+## 2. Technical Approach: Hybrid Polling Pattern
 
 ### Why This Approach?
 
 **Chosen Pattern:** Polling with Presigned URLs
 
 **Justification:**
+
 - ✅ **Simple to implement**: No WebSocket infrastructure needed
 - ✅ **Firewall-friendly**: Works through any proxy/CDN
-- ✅ **Scales horizontally**:  Stateless API servers
+- ✅ **Scales horizontally**: Stateless API servers
 - ✅ **Browser-independent**: Works even if user closes tab (job continues)
 - ✅ **CDN-cacheable**: Status endpoints can leverage CDN caching
 - ✅ **Cost-effective**: Redis + BullMQ cheaper than SQS/managed services
 - ✅ **Direct downloads**: Offload bandwidth to S3, not our servers
 
 **Why Not Other Patterns:**
+
 - ❌ **WebSockets**: Requires sticky sessions, doesn't work well behind CDNs, complex to scale
 - ❌ **SSE**: Similar limitations to WebSockets for our use case
 - ❌ **Webhooks**: Requires client to expose public endpoint (not feasible for browsers)
@@ -110,24 +112,24 @@ This document outlines a **Hybrid Polling + Presigned URL Pattern** for handling
 ```typescript
 // Job tracking in Redis
 interface DownloadJob {
-  jobId: string;           // UUID
-  status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
+  jobId: string; // UUID
+  status: "pending" | "processing" | "completed" | "failed" | "cancelled";
   fileId: number;
   userId: string;
-  progress: number;        // 0-100
-  downloadUrl?:  string;    // Presigned S3 URL (only when completed)
+  progress: number; // 0-100
+  downloadUrl?: string; // Presigned S3 URL (only when completed)
   error?: string;
-  metadata:  {
+  metadata: {
     fileName: string;
-    fileSize:  number;
+    fileSize: number;
     estimatedDuration: number;
   };
-  createdAt: number;       // Unix timestamp
+  createdAt: number; // Unix timestamp
   updatedAt: number;
-  expiresAt: number;       // Unix timestamp (job result TTL)
+  expiresAt: number; // Unix timestamp (job result TTL)
 }
 
-// Redis Keys: 
+// Redis Keys:
 // - job:{jobId}              → Full job data (TTL: 24 hours)
 // - user:{userId}: jobs       → Set of jobIds for this user
 // - active-jobs              → Sorted set by createdAt
@@ -140,7 +142,7 @@ interface DownloadJob {
 ```typescript
 // 1. Initiate Download (replaces synchronous /download/start)
 POST /v1/download/initiate
-Request: 
+Request:
 {
   "file_id": 70000,
   "priority": "normal" | "high" // Optional, for premium users
@@ -212,82 +214,84 @@ GET /health
 
 ### 3.3 Background Job Processing Strategy
 
-#### **Queue System:  BullMQ + Redis**
+#### **Queue System: BullMQ + Redis**
 
 ```typescript
 // src/queue/download. queue.ts
-import { Queue, Worker, Job } from 'bullmq';
-import Redis from 'ioredis';
+import { Queue, Worker, Job } from "bullmq";
+import Redis from "ioredis";
 
 const redis = new Redis({
-  host: process.env. REDIS_HOST || 'localhost',
-  port: parseInt(process. env.REDIS_PORT || '6379'),
+  host: process.env.REDIS_HOST || "localhost",
+  port: parseInt(process.env.REDIS_PORT || "6379"),
   maxRetriesPerRequest: null,
 });
 
 // Create download queue
-export const downloadQueue = new Queue('file-downloads', {
-  connection:  redis,
-  defaultJobOptions:  {
+export const downloadQueue = new Queue("file-downloads", {
+  connection: redis,
+  defaultJobOptions: {
     attempts: 3,
     backoff: {
-      type: 'exponential',
-      delay:  2000,
+      type: "exponential",
+      delay: 2000,
     },
     removeOnComplete: 1000, // Keep last 1000 completed jobs
-    removeOnFail: 5000,     // Keep last 5000 failed jobs
+    removeOnFail: 5000, // Keep last 5000 failed jobs
   },
 });
 
 // Worker implementation
 export const downloadWorker = new Worker(
-  'file-downloads',
+  "file-downloads",
   async (job: Job<DownloadJobData>) => {
     const { jobId, fileId, userId } = job.data;
-    
+
     try {
       // Update status to processing
-      await updateJobStatus(jobId, 'processing', 0);
-      
+      await updateJobStatus(jobId, "processing", 0);
+
       // Simulate file processing with progress updates
       const file = await fetchFileData(fileId);
-      await updateJobStatus(jobId, 'processing', 25);
-      
+      await updateJobStatus(jobId, "processing", 25);
+
       const processedFile = await processFile(file);
-      await updateJobStatus(jobId, 'processing', 50);
-      
+      await updateJobStatus(jobId, "processing", 50);
+
       const s3Key = await uploadToS3(processedFile, jobId);
-      await updateJobStatus(jobId, 'processing', 75);
-      
+      await updateJobStatus(jobId, "processing", 75);
+
       const presignedUrl = await generatePresignedUrl(s3Key, 24 * 60 * 60); // 24 hours
-      await updateJobStatus(jobId, 'processing', 90);
-      
+      await updateJobStatus(jobId, "processing", 90);
+
       // Mark as completed with download URL
-      await updateJobStatus(jobId, 'completed', 100, { downloadUrl: presignedUrl });
-      
-      return { success:  true, downloadUrl: presignedUrl };
+      await updateJobStatus(jobId, "completed", 100, {
+        downloadUrl: presignedUrl,
+      });
+
+      return { success: true, downloadUrl: presignedUrl };
     } catch (error) {
-      await updateJobStatus(jobId, 'failed', 0, { error: error.message });
+      await updateJobStatus(jobId, "failed", 0, { error: error.message });
       throw error;
     }
   },
   {
     connection: redis,
-    concurrency:  parseInt(process.env.WORKER_CONCURRENCY || '10'),
+    concurrency: parseInt(process.env.WORKER_CONCURRENCY || "10"),
     limiter: {
-      max: 100,      // Max 100 jobs
+      max: 100, // Max 100 jobs
       duration: 1000, // Per second
     },
-  }
+  },
 );
 
 // Progress reporting
-downloadWorker.on('progress', async (job, progress) => {
+downloadWorker.on("progress", async (job, progress) => {
   console.log(`Job ${job.id} progress: ${progress}%`);
 });
 
 // Error handling
-downloadWorker.on('failed', async (job, err) => {
+downloadWorker.on("failed", async (job, err) => {
   console.error(`Job ${job.id} failed: `, err);
   await notifyUserOfFailure(job.data.userId, job.data.jobId);
 });
@@ -306,7 +310,7 @@ export async function updateJobStatus(
   extra?: { downloadUrl?: string; error?: string }
 ) {
   const job = await getJob(jobId);
-  
+
   const updatedJob:  DownloadJob = {
     ... job,
     status,
@@ -315,14 +319,14 @@ export async function updateJobStatus(
     .. .(extra?. downloadUrl && { downloadUrl: extra.downloadUrl }),
     ...(extra?.error && { error: extra.error }),
   };
-  
+
   // Store in Redis with 24h TTL
   await redis.setex(
     `job:${jobId}`,
     24 * 60 * 60,
     JSON.stringify(updatedJob)
   );
-  
+
   return updatedJob;
 }
 
@@ -332,7 +336,7 @@ export async function createJob(
 ): Promise<DownloadJob> {
   const jobId = crypto.randomUUID();
   const estimatedDuration = Math.random() * 110 + 10; // 10-120s
-  
+
   const job: DownloadJob = {
     jobId,
     status: 'pending',
@@ -348,23 +352,23 @@ export async function createJob(
     updatedAt: Date.now(),
     expiresAt: Date.now() + 24 * 60 * 60 * 1000,
   };
-  
+
   // Store job
   await redis.setex(`job:${jobId}`, 24 * 60 * 60, JSON.stringify(job));
-  
+
   // Add to user's job list
   await redis.sadd(`user:${userId}:jobs`, jobId);
-  
+
   // Add to global active jobs sorted set
   await redis.zadd('active-jobs', job.createdAt, jobId);
-  
+
   // Enqueue for processing
   await downloadQueue.add('process-download', {
     jobId,
     fileId,
     userId,
   });
-  
+
   return job;
 }
 ```
@@ -379,7 +383,7 @@ export class DownloadError extends Error {
     public code: string,
     public statusCode: number,
     message: string,
-    public retryable: boolean = false
+    public retryable: boolean = false,
   ) {
     super(message);
   }
@@ -388,41 +392,43 @@ export class DownloadError extends Error {
 // Specific error types
 export class FileNotFoundError extends DownloadError {
   constructor(fileId: number) {
-    super('FILE_NOT_FOUND', 404, `File ${fileId} not found`, false);
+    super("FILE_NOT_FOUND", 404, `File ${fileId} not found`, false);
   }
 }
 
 export class StorageError extends DownloadError {
   constructor(message: string) {
-    super('STORAGE_ERROR', 500, message, true); // Retryable
+    super("STORAGE_ERROR", 500, message, true); // Retryable
   }
 }
 
 export class QuotaExceededError extends DownloadError {
   constructor() {
-    super('QUOTA_EXCEEDED', 429, 'Download quota exceeded', false);
+    super("QUOTA_EXCEEDED", 429, "Download quota exceeded", false);
   }
 }
 
 // Worker retry logic
-downloadWorker.on('failed', async (job, err) => {
+downloadWorker.on("failed", async (job, err) => {
   if (job.attemptsMade < job.opts.attempts!) {
     console.log(`Retrying job ${job.id}, attempt ${job.attemptsMade + 1}`);
   } else {
-    console.error(`Job ${job.id} failed permanently after ${job.attemptsMade} attempts`);
-    await updateJobStatus(job.data.jobId, 'failed', 0, {
+    console.error(
+      `Job ${job.id} failed permanently after ${job.attemptsMade} attempts`,
+    );
+    await updateJobStatus(job.data.jobId, "failed", 0, {
       error: `Failed after ${job.attemptsMade} attempts:  ${err.message}`,
     });
   }
 });
 
 // API-level retry guidance
-app.get('/v1/download/status/:jobId', async (req, res) => {
+app.get("/v1/download/status/:jobId", async (req, res) => {
   const job = await getJob(req.params.jobId);
-  
-  if (job.status === 'failed' && isRetryable(job.error)) {
+
+  if (job.status === "failed" && isRetryable(job.error)) {
     res.status(500).json({
-      ... job,
+      ...job,
       retry_recommended: true,
       retry_after: 5, // seconds
     });
@@ -465,7 +471,7 @@ addEventListener('fetch', event => {
 
 async function handleRequest(request) {
   const url = new URL(request.url)
-  
+
   // Short timeout for API requests (initiate, status)
   if (url.pathname. startsWith('/v1/download/')) {
     return fetch(request, {
@@ -475,12 +481,12 @@ async function handleRequest(request) {
       }
     })
   }
-  
+
   // Direct passthrough for S3 presigned URLs
   if (url. hostname. includes('s3') || url.hostname.includes('rustfs')) {
     return fetch(request)
   }
-  
+
   return fetch(request)
 }
 ```
@@ -495,7 +501,7 @@ upstream api_backend {
     server api-1: 3000 max_fails=3 fail_timeout=30s;
     server api-2:3000 max_fails=3 fail_timeout=30s;
     server api-3:3000 max_fails=3 fail_timeout=30s;
-    
+
     keepalive 32;
 }
 
@@ -512,61 +518,61 @@ limit_req_zone $binary_remote_addr zone=status_limit:10m rate=100r/s;
 server {
     listen 80;
     server_name api.yourdomain.com;
-    
+
     # API endpoints (short timeout)
     location /v1/download/initiate {
         limit_req zone=api_limit burst=20 nodelay;
-        
+
         proxy_pass http://api_backend;
         proxy_http_version 1.1;
-        
+
         # Short timeouts for async endpoints
         proxy_connect_timeout 10s;
         proxy_send_timeout 30s;
         proxy_read_timeout 30s;
-        
+
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header Connection "";
-        
+
         # Disable buffering for faster response
         proxy_buffering off;
     }
-    
+
     location /v1/download/status {
         limit_req zone=status_limit burst=50 nodelay;
-        
+
         proxy_pass http://api_backend;
         proxy_http_version 1.1;
-        
+
         # Very short timeout for status checks
         proxy_connect_timeout 5s;
         proxy_send_timeout 10s;
         proxy_read_timeout 10s;
-        
+
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header Connection "";
-        
+
         # Cache status responses briefly
         proxy_cache status_cache;
         proxy_cache_valid 200 2s;
         proxy_cache_key "$request_uri|$http_authorization";
     }
-    
+
     location /v1/download/cancel {
         proxy_pass http://api_backend;
         proxy_http_version 1.1;
-        
+
         proxy_connect_timeout 5s;
         proxy_send_timeout 15s;
         proxy_read_timeout 15s;
-        
+
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
     }
-    
+
     # Health check
     location /health {
         proxy_pass http://api_backend;
@@ -580,21 +586,21 @@ server {
 server {
     listen 80;
     server_name storage.yourdomain.com;
-    
+
     location / {
         proxy_pass http://rustfs: 9000;
-        
+
         # Long timeout for actual file downloads
         proxy_connect_timeout 10s;
         proxy_send_timeout 300s;
         proxy_read_timeout 300s;
-        
+
         # Enable buffering for file downloads
         proxy_buffering on;
         proxy_buffer_size 128k;
         proxy_buffers 8 128k;
         proxy_busy_buffers_size 256k;
-        
+
         # Large body size for uploads
         client_max_body_size 500M;
     }
@@ -631,15 +637,15 @@ nginx:
 
 ```typescript
 // hooks/useDownload.ts
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef } from "react";
 
 interface DownloadJob {
   jobId: string;
-  status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
+  status: "pending" | "processing" | "completed" | "failed" | "cancelled";
   progress: number;
-  downloadUrl?:  string;
+  downloadUrl?: string;
   error?: string;
-  metadata:  {
+  metadata: {
     fileName: string;
     fileSize: number;
   };
@@ -647,7 +653,7 @@ interface DownloadJob {
 
 interface UseDownloadReturn {
   job: DownloadJob | null;
-  isLoading:  boolean;
+  isLoading: boolean;
   error: string | null;
   initiateDownload: (fileId: number) => Promise<void>;
   cancelDownload: () => Promise<void>;
@@ -655,13 +661,13 @@ interface UseDownloadReturn {
 }
 
 export function useDownload(
-  fileId?:  number,
+  fileId?: number,
   options?: {
     pollInterval?: number;
     onComplete?: (downloadUrl: string) => void;
     onError?: (error: string) => void;
     autoDownload?: boolean;
-  }
+  },
 ): UseDownloadReturn {
   const [job, setJob] = useState<DownloadJob | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -677,108 +683,114 @@ export function useDownload(
       if (pollIntervalRef.current) {
         clearInterval(pollIntervalRef.current);
       }
-      if (abortControllerRef. current) {
+      if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
     };
   }, []);
 
   // Poll for job status
-  const pollStatus = useCallback(async (jobId: string) => {
-    try {
-      abortControllerRef.current = new AbortController();
-      
-      const response = await fetch(`/v1/download/status/${jobId}`, {
-        signal: abortControllerRef.current.signal,
-      });
+  const pollStatus = useCallback(
+    async (jobId: string) => {
+      try {
+        abortControllerRef.current = new AbortController();
 
-      if (!response.ok) {
-        throw new Error(`Status check failed: ${response.status}`);
-      }
+        const response = await fetch(`/v1/download/status/${jobId}`, {
+          signal: abortControllerRef.current.signal,
+        });
 
-      const updatedJob:  DownloadJob = await response. json();
-      setJob(updatedJob);
-
-      // Stop polling if job is terminal
-      if (['completed', 'failed', 'cancelled'].includes(updatedJob.status)) {
-        if (pollIntervalRef.current) {
-          clearInterval(pollIntervalRef.current);
-          pollIntervalRef.current = null;
+        if (!response.ok) {
+          throw new Error(`Status check failed: ${response.status}`);
         }
 
-        if (updatedJob.status === 'completed') {
-          options?.onComplete?.(updatedJob.downloadUrl! );
-          
-          // Auto-download if enabled
-          if (options?.autoDownload && updatedJob.downloadUrl) {
-            window.location.href = updatedJob.downloadUrl;
+        const updatedJob: DownloadJob = await response.json();
+        setJob(updatedJob);
+
+        // Stop polling if job is terminal
+        if (["completed", "failed", "cancelled"].includes(updatedJob.status)) {
+          if (pollIntervalRef.current) {
+            clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
           }
-        } else if (updatedJob.status === 'failed') {
-          const errorMsg = updatedJob.error || 'Download failed';
-          setError(errorMsg);
-          options?.onError?.(errorMsg);
+
+          if (updatedJob.status === "completed") {
+            options?.onComplete?.(updatedJob.downloadUrl!);
+
+            // Auto-download if enabled
+            if (options?.autoDownload && updatedJob.downloadUrl) {
+              window.location.href = updatedJob.downloadUrl;
+            }
+          } else if (updatedJob.status === "failed") {
+            const errorMsg = updatedJob.error || "Download failed";
+            setError(errorMsg);
+            options?.onError?.(errorMsg);
+          }
+        }
+      } catch (err: any) {
+        if (err.name !== "AbortError") {
+          console.error("Poll error:", err);
+          // Don't stop polling on transient errors
         }
       }
-    } catch (err:  any) {
-      if (err.name !== 'AbortError') {
-        console.error('Poll error:', err);
-        // Don't stop polling on transient errors
-      }
-    }
-  }, [options]);
+    },
+    [options],
+  );
 
   // Initiate download
-  const initiateDownload = useCallback(async (targetFileId: number) => {
-    setIsLoading(true);
-    setError(null);
+  const initiateDownload = useCallback(
+    async (targetFileId: number) => {
+      setIsLoading(true);
+      setError(null);
 
-    try {
-      const response = await fetch('/v1/download/initiate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ file_id: targetFileId }),
-      });
+      try {
+        const response = await fetch("/v1/download/initiate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ file_id: targetFileId }),
+        });
 
-      if (!response. ok) {
-        throw new Error(`Failed to initiate download: ${response. status}`);
-      }
+        if (!response.ok) {
+          throw new Error(`Failed to initiate download: ${response.status}`);
+        }
 
-      const newJob: DownloadJob = await response.json();
-      setJob(newJob);
+        const newJob: DownloadJob = await response.json();
+        setJob(newJob);
 
-      // Start polling
-      pollIntervalRef.current = setInterval(() => {
+        // Start polling
+        pollIntervalRef.current = setInterval(() => {
+          pollStatus(newJob.jobId);
+        }, pollInterval);
+
+        // Immediate first poll
         pollStatus(newJob.jobId);
-      }, pollInterval);
-
-      // Immediate first poll
-      pollStatus(newJob.jobId);
-    } catch (err: any) {
-      const errorMsg = err.message || 'Failed to start download';
-      setError(errorMsg);
-      options?.onError?.(errorMsg);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [pollStatus, pollInterval, options]);
+      } catch (err: any) {
+        const errorMsg = err.message || "Failed to start download";
+        setError(errorMsg);
+        options?.onError?.(errorMsg);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [pollStatus, pollInterval, options],
+  );
 
   // Cancel download
   const cancelDownload = useCallback(async () => {
-    if (! job) return;
+    if (!job) return;
 
     try {
       await fetch(`/v1/download/cancel/${job.jobId}`, {
-        method: 'DELETE',
+        method: "DELETE",
       });
 
-      if (pollIntervalRef. current) {
+      if (pollIntervalRef.current) {
         clearInterval(pollIntervalRef.current);
         pollIntervalRef.current = null;
       }
 
-      setJob({ ...job, status: 'cancelled' });
+      setJob({ ...job, status: "cancelled" });
     } catch (err: any) {
-      console.error('Cancel error:', err);
+      console.error("Cancel error:", err);
     }
   }, [job]);
 
@@ -958,7 +970,7 @@ export function DownloadManager() {
   return (
     <div className="download-manager">
       <h2>Downloads</h2>
-      
+
       <div className="filter-tabs">
         <button onClick={() => setFilter('active')} className={filter === 'active' ? 'active' :  ''}>
           Active ({jobs. filter(j => ['pending', 'processing'].includes(j.status)).length})
@@ -988,32 +1000,35 @@ export function DownloadManager() {
 
 ```typescript
 // app/api/download/route.ts (Next.js 13+ App Router)
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(request: NextRequest) {
   try {
     const { file_id } = await request.json();
-    
+
     // Forward to backend API
-    const response = await fetch(`${process.env.BACKEND_URL}/v1/download/initiate`, {
-      method: 'POST',
-      headers:  {
-        'Content-Type': 'application/json',
-        // Forward auth headers if needed
-        ...(request.headers. get('authorization') && {
-          'Authorization': request.headers.get('authorization')!,
-        }),
+    const response = await fetch(
+      `${process.env.BACKEND_URL}/v1/download/initiate`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          // Forward auth headers if needed
+          ...(request.headers.get("authorization") && {
+            Authorization: request.headers.get("authorization")!,
+          }),
+        },
+        body: JSON.stringify({ file_id }),
       },
-      body: JSON.stringify({ file_id }),
-    });
+    );
 
     const data = await response.json();
-    
+
     return NextResponse.json(data, { status: response.status });
   } catch (error) {
     return NextResponse.json(
-      { error: 'Failed to initiate download' },
-      { status: 500 }
+      { error: "Failed to initiate download" },
+      { status: 500 },
     );
   }
 }
@@ -1026,6 +1041,7 @@ export async function POST(request: NextRequest) {
 **Problem:** User closes browser mid-download
 
 **Solution:** Job continues processing server-side
+
 - Jobs tracked in Redis persist across browser sessions
 - User can retrieve job status later using the `jobId` (stored in localStorage or user's account)
 - Frontend can check for "orphaned" jobs on page load
@@ -1034,16 +1050,20 @@ export async function POST(request: NextRequest) {
 // Store jobId in localStorage
 const initiateDownload = async (fileId: number) => {
   const job = await api.initiateDownload(fileId);
-  
+
   // Save to localStorage
-  const activeJobs = JSON.parse(localStorage.getItem('activeDownloads') || '[]');
+  const activeJobs = JSON.parse(
+    localStorage.getItem("activeDownloads") || "[]",
+  );
   activeJobs.push({ jobId: job.jobId, fileId, timestamp: Date.now() });
-  localStorage.setItem('activeDownloads', JSON.stringify(activeJobs));
+  localStorage.setItem("activeDownloads", JSON.stringify(activeJobs));
 };
 
 // On app load, check for active jobs
 useEffect(() => {
-  const activeJobs = JSON. parse(localStorage.getItem('activeDownloads') || '[]');
+  const activeJobs = JSON.parse(
+    localStorage.getItem("activeDownloads") || "[]",
+  );
   activeJobs.forEach(({ jobId }) => {
     checkJobStatus(jobId); // Resume polling if still active
   });
@@ -1056,33 +1076,31 @@ useEffect(() => {
 
 ```typescript
 // Middleware to enforce concurrent download limits
-app.post('/v1/download/initiate', async (req, res) => {
-  const userId = req.user. id;
-  
+app.post("/v1/download/initiate", async (req, res) => {
+  const userId = req.user.id;
+
   // Check active jobs for this user
   const activeJobIds = await redis.smembers(`user:${userId}:jobs`);
-  const activeJobs = await Promise.all(
-    activeJobIds.map(id => getJob(id))
-  );
-  
-  const processingCount = activeJobs.filter(
-    j => ['pending', 'processing'].includes(j.status)
+  const activeJobs = await Promise.all(activeJobIds.map((id) => getJob(id)));
+
+  const processingCount = activeJobs.filter((j) =>
+    ["pending", "processing"].includes(j.status),
   ).length;
-  
+
   // Enforce limit based on user tier
-  const maxConcurrent = req.user.tier === 'premium' ? 10 : 3;
-  
+  const maxConcurrent = req.user.tier === "premium" ? 10 : 3;
+
   if (processingCount >= maxConcurrent) {
     return res.status(429).json({
-      error: 'Too many concurrent downloads',
+      error: "Too many concurrent downloads",
       max_concurrent: maxConcurrent,
       active_count: processingCount,
       retry_after: 30,
     });
   }
-  
+
   // Proceed with job creation
-  const job = await createJob(req.body. file_id, userId);
+  const job = await createJob(req.body.file_id, userId);
   res.status(201).json(job);
 });
 ```
@@ -1091,16 +1109,17 @@ app.post('/v1/download/initiate', async (req, res) => {
 
 **Estimated Monthly Costs (1M downloads/month):**
 
-| Service | Usage | Cost |
-|---------|-------|------|
-| **Redis (Upstash/Render)** | 10GB storage, 50M commands | $20-40 |
-| **S3/RustFS Storage** | 500GB temp storage (24h TTL) | $12-15 |
-| **S3 Data Transfer** | 1TB egress (direct downloads) | $90 |
-| **Compute (Workers)** | 10 workers @ 2GB RAM | $50-100 |
-| **API Servers** | 3 instances @ 1GB RAM | $30-60 |
-| **Total** | | **~$200-$300/month** |
+| Service                    | Usage                         | Cost                 |
+| -------------------------- | ----------------------------- | -------------------- |
+| **Redis (Upstash/Render)** | 10GB storage, 50M commands    | $20-40               |
+| **S3/RustFS Storage**      | 500GB temp storage (24h TTL)  | $12-15               |
+| **S3 Data Transfer**       | 1TB egress (direct downloads) | $90                  |
+| **Compute (Workers)**      | 10 workers @ 2GB RAM          | $50-100              |
+| **API Servers**            | 3 instances @ 1GB RAM         | $30-60               |
+| **Total**                  |                               | **~$200-$300/month** |
 
 **Cost Optimizations:**
+
 1. Use presigned URLs for direct S3 downloads (saves API bandwidth)
 2. Set aggressive S3 lifecycle policies (delete after 24h)
 3. Cache status checks in CDN (reduce Redis load)
@@ -1116,16 +1135,16 @@ const metrics = {
   'queue.jobs.active': () => downloadQueue.getActiveCount(),
   'queue.jobs.completed': () => downloadQueue.getCompletedCount(),
   'queue.jobs.failed': () => downloadQueue.getFailedCount(),
-  
+
   // Performance metrics
   'download.duration. avg': () => /* Calculate average job duration */,
   'download. duration.p95': () => /* 95th percentile */,
   'download.success_rate': () => /* Completed / Total */,
-  
+
   // User experience metrics
   'poll.requests.per_job': () => /* Average status checks per job */,
   'download.cancellation_rate': () => /* Cancelled / Total */,
-  
+
   // Resource metrics
   'worker.utilization': () => /* Active jobs / Total workers */,
   'redis.memory_used': () => /* Redis memory usage */,
@@ -1145,6 +1164,7 @@ setInterval(() => {
 ## 7. Implementation Roadmap
 
 ### Phase 1: MVP (Week 1-2)
+
 - ✅ Set up Redis + BullMQ
 - ✅ Implement `/initiate` and `/status` endpoints
 - ✅ Basic worker with mocked processing
@@ -1152,6 +1172,7 @@ setInterval(() => {
 - ✅ nginx reverse proxy config
 
 ### Phase 2: Production Ready (Week 3-4)
+
 - ✅ S3/RustFS integration with presigned URLs
 - ✅ Error handling + retry logic
 - ✅ Rate limiting + concurrent job limits
@@ -1159,6 +1180,7 @@ setInterval(() => {
 - ✅ Load testing (handle 100 concurrent downloads)
 
 ### Phase 3: Enhancements (Week 5+)
+
 - ✅ User dashboard for download history
 - ✅ Webhook support (for server-to-server integrations)
 - ✅ Priority queue (premium users)
@@ -1208,13 +1230,13 @@ curl -X DELETE http://localhost:3000/v1/download/cancel/$JOB_ID
 
 ```typescript
 // Verify job ownership
-app.get('/v1/download/status/: jobId', authenticateUser, async (req, res) => {
+app.get("/v1/download/status/: jobId", authenticateUser, async (req, res) => {
   const job = await getJob(req.params.jobId);
-  
-  if (job.userId !== req.user. id) {
-    return res.status(403).json({ error: 'Forbidden' });
+
+  if (job.userId !== req.user.id) {
+    return res.status(403).json({ error: "Forbidden" });
   }
-  
+
   res.json(job);
 });
 ```
@@ -1222,6 +1244,7 @@ app.get('/v1/download/status/: jobId', authenticateUser, async (req, res) => {
 ## 10. Conclusion
 
 This hybrid polling architecture provides:
+
 - ✅ **Scalability:** Handle 1000+ concurrent downloads
 - ✅ **Reliability:** Survives proxy timeouts and user disconnects
 - ✅ **UX:** Real-time progress updates without blocking
@@ -1230,6 +1253,7 @@ This hybrid polling architecture provides:
 - ✅ **CDN-Friendly:** Works behind Cloudflare, nginx, etc.
 
 **Key Takeaways:**
+
 1. Never block HTTP connections for long-running operations
 2. Use background jobs + polling for async processing
 3. Offload bandwidth to S3 with presigned URLs
@@ -1239,6 +1263,7 @@ This hybrid polling architecture provides:
 ---
 
 **Next Steps:**
+
 1. Review this architecture with your team
 2. Set up Redis + BullMQ locally
 3. Implement the `/initiate` endpoint
@@ -1246,4 +1271,4 @@ This hybrid polling architecture provides:
 5. Deploy to staging with nginx proxy
 6. Load test with production-like delays
 
-Questions?  Let's discuss implementation details!  🚀
+Questions? Let's discuss implementation details! 🚀
