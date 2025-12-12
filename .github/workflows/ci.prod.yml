@@ -153,7 +153,7 @@ jobs:
     if: github.event_name == 'push'
     environment:
       name: production
-      url: http://${{ secrets.DEPLOY_SSH_HOST }}
+      url: http://157.245.105.142
 
     steps:
       - name: Checkout
