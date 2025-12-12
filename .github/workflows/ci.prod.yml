@@ -84,7 +84,7 @@ jobs:
         run: npm run test:e2e
         env:
           # Application Environment Variables
-          NODE_ENV: development
+          NODE_ENV: production
           PORT: 3000
 
           # Storage Config (Pointing to localhost:9010)

@@ -38,12 +38,9 @@ jobs:
       rustfs:
         image: rustfs/rustfs
         ports:
-          # Map host 9010 to container 9000 (Matching compose config)
           - 9010:9000
-          # Map console port (matching compose config)
           - 9011:9001
         env: 
-          # Exact variables from compose. dev.yml
           RUSTFS_VOLUMES: /data/rustfs
           RUSTFS_ADDRESS: 0.0.0.0:9000
           RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
@@ -75,17 +72,21 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Step to Initialize the Bucket (matching compose.dev.yml createbuckets service)
       - name: Initialize RustFS Bucket
+        env:
+          S3_ACCESS_KEY_ID: devadmin
+          S3_SECRET_ACCESS_KEY: devadmin
+          S3_BUCKET_NAME:  downloads
         run: |
           wget -q https://dl.min.io/client/mc/release/linux-amd64/mc
           chmod +x mc
-          echo 'Waiting for RustFS to be healthy...'
-          sleep 5
-          ./mc alias set myrustfs http://localhost:9010 devadmin devadmin
-          ./mc mb myrustfs/downloads --ignore-existing
-          ./mc anonymous set public myrustfs/downloads
+          echo 'Waiting for RustFS to accept connections...'
+          until ./mc alias set myrustfs http://localhost:9010 $S3_ACCESS_KEY_ID $S3_SECRET_ACCESS_KEY; do echo 'RustFS not ready... sleeping 2s'; sleep 2; done
+          echo 'RustFS is UP. Creating bucket...'
+          ./mc mb myrustfs/$S3_BUCKET_NAME --ignore-existing
+          ./mc anonymous set public myrustfs/$S3_BUCKET_NAME
           echo 'Bucket created successfully'
+          
 
       - name: Run E2E Tests
         run: npm run test: e2e
