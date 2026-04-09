@@ -16,7 +16,7 @@
     "docker:prod": "docker compose --env-file=.env -f docker/compose.prod.yml up --build -d"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.948.0",
+    "@aws-sdk/client-s3": "^3.1027.0",
     "@hono/node-server": "^1.19.6",
     "@hono/otel": "^1.0.1",
     "@hono/sentry": "^1.2.2",
